@@ -1,0 +1,15 @@
+services:
+  raid-monitor:
+    image: alpine:latest
+    container_name: raid-monitor
+    restart: unless-stopped
+    environment:
+      - RAID_MOUNT=/DATA/raid
+      - HA_URL=http://192.168.1.187:8123
+    command: >
+      sh -c "apk add --no-cache curl >/dev/null 2>&1;
+      while true; do sh /DATA/raid-ha.sh; sleep 300; done"
+    volumes:
+      - /DATA/raid-ha.sh:/DATA/raid-ha.sh:ro
+      - /DATA/.ha-token:/DATA/.ha-token:ro
+      - /DATA/raid:/DATA/raid:ro

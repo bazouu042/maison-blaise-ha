@@ -1,22 +1,24 @@
-#!/bin/bash
+#!/bin/sh
 # Etat du RAID md0 -> Home Assistant (cree les entites via API)
-# v3 (08/11/2026) : montage reel du RAID lu dans /proc/mounts (findmnt absent de ZimaOS)
+# v4 (02/12/2026) : compatible conteneur Docker (POSIX sh/busybox, fallback RAID_MOUNT si /dev/md0 absent de /proc/mounts)
 TOKEN=$(cat /DATA/.ha-token 2>/dev/null)
 [ -z "$TOKEN" ] && exit 0
-HA="http://192.168.1.187:8123"
-MD=$(cat /proc/mdstat)
-ETAT=$(echo "$MD" | grep -oE '\[[U_]+\]' | head -1)
+HA="${HA_URL:-http://192.168.1.187:8123}"
+MD=$(cat /proc/mdstat 2>/dev/null)
+ETAT=$(echo "$MD" | grep -oE '\[[U_]+\]' | head -n 1)
 [ -z "$ETAT" ] && ETAT="[?]"
 if echo "$ETAT" | grep -q '_'; then SANTE=off; else SANTE=on; fi
-# Point de montage REEL du RAID : /dev/md0 dans /proc/mounts (source de verite du noyau)
-MNT=$(awk '$1=="/dev/md0"{print $2; exit}' /proc/mounts)
-if [ -n "$MNT" ] && df "$MNT" >/dev/null 2>&1; then
-  L=$(df -BG --output=avail "$MNT" 2>/dev/null | tail -1 | tr -dc '0-9')
-  P=$(df -P "$MNT" 2>/dev/null | tail -1 | awk '{print $5}' | tr -dc '0-9')
+MNT=$(awk '$1=="/dev/md0"{print $2; exit}' /proc/mounts 2>/dev/null)
+if [ -z "$MNT" ]; then MNT="${RAID_MOUNT:-/DATA/raid}"; fi
+L=0
+P=0
+if df "$MNT" >/dev/null 2>&1; then
+  KB=$(df -k "$MNT" 2>/dev/null | tail -n 1 | awk '{print $4}')
+  case "$KB" in ''|*[!0-9]*) KB=0;; esac
+  L=$((KB / 1048576))
+  P=$(df -P "$MNT" 2>/dev/null | tail -n 1 | awk '{print $5}' | tr -dc '0-9')
 else
   MNT=""
-  L=0
-  P=0
 fi
 [ -z "$L" ] && L=0
 [ -z "$P" ] && P=0
